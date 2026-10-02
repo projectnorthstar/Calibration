@@ -13,7 +13,7 @@ class Calibrator:
         self.pattern_size = (8, 7)
         self.criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 1e-3)
         self.cal_res = {}
-        self.square_size = 0.02
+        self.square_size = 0.03
         self.subpix_win_size = (11, 11)
         return
 
@@ -78,11 +78,11 @@ class Calibrator:
         return
 
 if __name__ == "__main__":
-    camera_index = 0
+    camera_index = 1
     cap_fps = 60
     cap_width = 2560
     cap_height = 800
-    relative_path = "data/out.json"
+    relative_path = "data/Cv2CameraCalibration.json"
     
     cap = cv2.VideoCapture(camera_index)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, cap_width)

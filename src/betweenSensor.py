@@ -2,6 +2,7 @@ from utils.cameras import T265Camera, XvisioCamera, LeapCamera, Cv2Camera
 from utils.trackers import Alt
 import time
 import cv2
+import json
 import sys
 import numpy as np
 from utils.transformHelpers import rotToEuler, rotToQuat
@@ -33,7 +34,15 @@ def kabsch(canonical_points, predicted_points):
     translation = np.dot(rotation, translation) - np.dot(rotation, predicted_mean) + predicted_mean
 
     return rotation, translation
-    
+def quat_mul(q1, q2):
+    x1, y1, z1, w1 = q1
+    x2, y2, z2, w2 = q2
+    return np.array([
+        w1*x2 + x1*w2 + y1*z2 - z1*y2,
+        w1*y2 - x1*z2 + y1*w2 + z1*x2,
+        w1*z2 + x1*y2 - y1*x2 + z1*w2,
+        w1*w2 - x1*x2 - y1*y2 - z1*z2
+    ])
 def affine3D(canonical_points, predicted_points):
     res, scale = cv2.estimateAffine3D(np.array(canonical_points), np.array(predicted_points), force_rotation = True)
     return res[0:3, 0:3], res[0:3, 3:4].ravel() * scale
@@ -69,8 +78,14 @@ if __name__ == "__main__":
         "Cv2Camera": {
             "cls": Cv2Camera,
             "kwargs": {
-                "index": 0,
+                "index": 2,
                 "exposure": 0
+            },
+            "exposure": {
+                "minimum": -8,
+                "maximum": 0,
+                "singleStep": 1,
+                "value": 0
             }
         }
     }
@@ -169,13 +184,18 @@ if __name__ == "__main__":
         sensor.release()
     
     print(f"{len(allPositions[0])} samples recorded")
+    calibration = {
+        "eye_offset": None,
+        "input_offset": None,
+        "ipd": 64.0
+    }
     if len(allPositions[0]) > 0:
         for i, sensor in enumerate(sensors):
             if args.record is True:
                 np.savetxt(f"points_{type(sensor).__name__}.csv", allPositions[i], delimiter=",")
 
             if i > 0:
-                r, t = alignmentFunc(allPositions[i], allPositions[0])
+                r, t = alignmentFunc(allPositions[0], allPositions[i])
                 print("From:", type(sensors[0]).__name__, "to:", type(sensors[i]).__name__)
                 print("Unity")
                 ru = rotToEuler(r) * (-1, 1, -1) #Flipped y OpenCV to Unity
@@ -187,4 +207,18 @@ if __name__ == "__main__":
                 print("OpenCV")
                 print("r =", np.array2string(r, separator=','))
                 print("t =", np.array2string(t, separator=','))
-    
+                sensor_name = type(sensors[i]).__name__
+                if sensor_name == "XvisioCamera":
+                    rqu = quat_mul(rqu, np.array([0.0, 0.0, 1.0, 0.0]))
+                transform = [
+                    tu.tolist(),
+                    rqu.tolist()
+                ]
+                if sensor_name == "T265Camera":
+                    calibration["eye_offset"] = transform
+                if sensor_name == "XvisioCamera":
+                    
+                    calibration["eye_offset"] = transform
+                elif sensor_name == "LeapCamera":
+                    calibration["input_offset"] = transform
+    print(json.dumps(calibration, indent=4))

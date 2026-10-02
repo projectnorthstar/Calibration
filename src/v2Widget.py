@@ -321,7 +321,7 @@ class CalibrationWidget(QWidget):
             "Cv2Camera": {
                 "cls": Cv2Camera,
                 "kwargs": {
-                    "index": 0
+                    "index": 2
                 },
                 "exposure": {
                     "minimum": -8,

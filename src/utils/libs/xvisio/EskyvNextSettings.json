@@ -1,0 +1,66 @@
+{
+  "backend": 0,
+  "compositor_freq": 90,
+  "eye_offset": [
+    [
+      0,
+      -0.034,
+      -0.06
+    ],
+    [
+      0,
+      0,
+      0,
+      1
+    ]
+  ],
+  "eye_projection": [
+    1.586831,
+    0,
+    0,
+    0,
+    0,
+    1.42814779,
+    0,
+    0,
+    0,
+    0,
+    -1.00002,
+    -0.02,
+    0,
+    0,
+    -1,
+    0
+  ],
+  "input_offset": [
+    [
+      0,
+      0.0144,
+      0
+    ],
+    [
+      0.174,
+      0,
+      0,
+      0.985
+    ]
+  ],
+  "ipd": 64,
+  "optical_calibration": "./V2Out.exr",
+  "per_eye_resolution": [
+    1440,
+    1660
+  ],
+  "screen_position": [
+    0,
+    0
+  ],
+  "screen_resolution": [
+    320,
+    240
+  ],
+  "sensor_id": "notused",
+  "sensor_type": 1,
+  "vst_image_id": "notused",
+  "reproj_enabled": 1
+}
