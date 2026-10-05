@@ -4,6 +4,7 @@ import cv2
 import json
 import os
 
+
 class Calibrator:
     def __init__(self):
         self.frame_queue = deque()
@@ -32,15 +33,38 @@ class Calibrator:
             if self.img_size is None:
                 self.img_size = (left_img.shape[1], left_img.shape[0])
 
-            res_left, corners_left = cv2.findChessboardCorners(left_img, self.pattern_size)
+            res_left, corners_left = cv2.findChessboardCorners(
+                left_img, self.pattern_size
+            )
             if res_left is True:
-                res_right, corners_right = cv2.findChessboardCorners(right_img, self.pattern_size)
+                res_right, corners_right = cv2.findChessboardCorners(
+                    right_img, self.pattern_size
+                )
                 if res_right:
-                    corners_left = cv2.cornerSubPix(left_img, corners_left, self.subpix_win_size, (-1,-1), self.criteria)
-                    corners_right = cv2.cornerSubPix(right_img, corners_right, self.subpix_win_size, (-1,-1), self.criteria)
+                    corners_left = cv2.cornerSubPix(
+                        left_img,
+                        corners_left,
+                        self.subpix_win_size,
+                        (-1, -1),
+                        self.criteria,
+                    )
+                    corners_right = cv2.cornerSubPix(
+                        right_img,
+                        corners_right,
+                        self.subpix_win_size,
+                        (-1, -1),
+                        self.criteria,
+                    )
                     s = self.img_size
-                    cv2.drawChessboardCorners(frame[0:s[1], 0:s[0]], self.pattern_size, corners_left, True)
-                    cv2.drawChessboardCorners(frame[0:s[1], s[0]:s[0]<<1], self.pattern_size, corners_right, True)
+                    cv2.drawChessboardCorners(
+                        frame[0 : s[1], 0 : s[0]], self.pattern_size, corners_left, True
+                    )
+                    cv2.drawChessboardCorners(
+                        frame[0 : s[1], s[0] : s[0] << 1],
+                        self.pattern_size,
+                        corners_right,
+                        True,
+                    )
                     if record:
                         self.left_pts.append(corners_left)
                         self.right_pts.append(corners_right)
@@ -54,8 +78,20 @@ class Calibrator:
         pattern_points[:, :2] = np.indices(self.pattern_size).T.reshape(-1, 2)
         pattern_points = [pattern_points * self.square_size] * len(self.left_pts)
 
-        err, lcm, ldc, rcm, rdc, rm, t, _, _ = cv2.stereoCalibrate(pattern_points, self.left_pts, self.right_pts, None, None, None, None, self.img_size, flags=cv2.CALIB_FIX_TANGENT_DIST)
-        R1, R2, P1, P2, _, _, _ = cv2.stereoRectify(lcm, ldc, rcm, rdc, self.img_size, rm, t)
+        err, lcm, ldc, rcm, rdc, rm, t, _, _ = cv2.stereoCalibrate(
+            pattern_points,
+            self.left_pts,
+            self.right_pts,
+            None,
+            None,
+            None,
+            None,
+            self.img_size,
+            flags=cv2.CALIB_FIX_TANGENT_DIST,
+        )
+        R1, R2, P1, P2, _, _, _ = cv2.stereoRectify(
+            lcm, ldc, rcm, rdc, self.img_size, rm, t
+        )
 
         self.cal_res["leftCameraMatrix"] = lcm.tolist()
         self.cal_res["rightCameraMatrix"] = rcm.tolist()
@@ -77,13 +113,14 @@ class Calibrator:
             json.dump(self.cal_res, f, indent=4)
         return
 
+
 if __name__ == "__main__":
     camera_index = 1
     cap_fps = 60
     cap_width = 2560
     cap_height = 800
     relative_path = "data/Cv2CameraCalibration.json"
-    
+
     cap = cv2.VideoCapture(camera_index)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, cap_width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cap_height)
@@ -94,16 +131,16 @@ if __name__ == "__main__":
     while True:
         record = False
         waitedKey = cv2.waitKey(10) & 0xFF
-        if waitedKey == 32: #space
+        if waitedKey == 32:  # space
             record = True
-        elif waitedKey == 27: #escif frame is not None:
-            break        
+        elif waitedKey == 27:  # escif frame is not None:
+            break
         ret, frame = cap.read()
         if ret is True:
             calib.frame_queue.append(frame)
             frame = calib.process_frame(record)
             cv2.imshow("frame", frame)
-        
+
     cv2.destroyAllWindows()
 
     if calib.calibrate():

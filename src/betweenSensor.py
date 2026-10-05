@@ -8,6 +8,7 @@ import numpy as np
 from utils.transformHelpers import rotToEuler, rotToQuat
 import argparse
 
+
 def kabsch(canonical_points, predicted_points):
     """
     canonical @ rotation.T + translation are close to predicted
@@ -31,89 +32,91 @@ def kabsch(canonical_points, predicted_points):
         rotation = np.dot(u, vt)
 
     translation = predicted_mean - canonical_mean
-    translation = np.dot(rotation, translation) - np.dot(rotation, predicted_mean) + predicted_mean
+    translation = (
+        np.dot(rotation, translation)
+        - np.dot(rotation, predicted_mean)
+        + predicted_mean
+    )
 
     return rotation, translation
+
+
 def quat_mul(q1, q2):
     x1, y1, z1, w1 = q1
     x2, y2, z2, w2 = q2
-    return np.array([
-        w1*x2 + x1*w2 + y1*z2 - z1*y2,
-        w1*y2 - x1*z2 + y1*w2 + z1*x2,
-        w1*z2 + x1*y2 - y1*x2 + z1*w2,
-        w1*w2 - x1*x2 - y1*y2 - z1*z2
-    ])
+    return np.array(
+        [
+            w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+            w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        ]
+    )
+
+
 def affine3D(canonical_points, predicted_points):
-    res, scale = cv2.estimateAffine3D(np.array(canonical_points), np.array(predicted_points), force_rotation = True)
+    res, scale = cv2.estimateAffine3D(
+        np.array(canonical_points), np.array(predicted_points), force_rotation=True
+    )
     return res[0:3, 0:3], res[0:3, 3:4].ravel() * scale
 
+
 if __name__ == "__main__":
-    
-    alignmentFunc = affine3D #affine3D (uses scaling) or kabsch (no scaling)
+
+    alignmentFunc = affine3D  # affine3D (uses scaling) or kabsch (no scaling)
     arucoMarkerId = 854
     aprilTagId = 18
-    
+
     supportedCameras = {
-        "T26x": {
-            "cls": T265Camera,
-            "kwargs": {
-                "undistort": True,
-                "exposure": 25000
-            }
-        },
+        "T26x": {"cls": T265Camera, "kwargs": {"undistort": True, "exposure": 25000}},
         "Xvisio": {
             "cls": XvisioCamera,
-            "kwargs": {
-                "undistort": True,
-                "exposure": 15000
-            }
+            "kwargs": {"undistort": True, "exposure": 15000},
         },
         "Leap": {
             "cls": LeapCamera,
-            "kwargs": {
-                "undistort": False
-            },
-            "undistortCorners": True
+            "kwargs": {"undistort": False},
+            "undistortCorners": True,
         },
         "Cv2Camera": {
             "cls": Cv2Camera,
-            "kwargs": {
-                "index": 2,
-                "exposure": 0
-            },
-            "exposure": {
-                "minimum": -8,
-                "maximum": 0,
-                "singleStep": 1,
-                "value": 0
-            }
-        }
+            "kwargs": {"index": 2, "exposure": 0},
+            "exposure": {"minimum": -8, "maximum": 0, "singleStep": 1, "value": 0},
+        },
     }
-    
+
     supportedTrackers = {
         "Alt": {
             "cls": Alt,
-            "kwargs" : {
-                "environmentData":"AntilatencyAltEnvironmentHorizontalGrid~AgAFBAAAAD-amZk-AAAAAM3MjD4AAAAAAAAAAADNzAw_AAIBAQEDAQE",
-                "placementData": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-            }
+            "kwargs": {
+                "environmentData": "AntilatencyAltEnvironmentHorizontalGrid~AgAFBAAAAD-amZk-AAAAAM3MjD4AAAAAAAAAAADNzAw_AAIBAQEDAQE",
+                "placementData": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            },
         }
     }
-    
+
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument('-h', '--help', help='Show help message and exit', action='store_true')
-    parser.add_argument('-r', '--record', help='Record to csv', action='store_true')
-    parser.add_argument('-s', '--sensors', help=f"List of sensors ({'|'.join(list(supportedCameras.keys()) + list(supportedTrackers.keys()))})...", nargs='+', required=True)
-    parser.add_argument('-l', '--length', help='Marker length', type=float, default=0.1)
+    parser.add_argument(
+        "-h", "--help", help="Show help message and exit", action="store_true"
+    )
+    parser.add_argument("-r", "--record", help="Record to csv", action="store_true")
+    parser.add_argument(
+        "-s",
+        "--sensors",
+        help=f"List of sensors ({'|'.join(list(supportedCameras.keys()) + list(supportedTrackers.keys()))})...",
+        nargs="+",
+        required=True,
+    )
+    parser.add_argument("-l", "--length", help="Marker length", type=float, default=0.1)
     if len(sys.argv) == 1:
         parser.print_help()
         sys.exit(1)
     args = parser.parse_args()
-    
+
     arucoDict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_1000)
     arucoParams = cv2.aruco.DetectorParameters()
     arucoParams.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-    
+
     trackersId = []
     camerasId = []
     sensors = []
@@ -135,10 +138,10 @@ if __name__ == "__main__":
     camerasId = tuple(camerasId)
     trackersId = tuple(trackersId)
     sensors = tuple(sensors)
-    
+
     while not all(sensors[camId].ready for camId in camerasId):
         time.sleep(1)
-        
+
     allPositions = [[] for _ in range(len(sensors))]
     while True:
         waitedKey = cv2.waitKey(10)
@@ -150,23 +153,40 @@ if __name__ == "__main__":
             positions = []
             for j, frame in enumerate(np.hsplit(frames[i], 2)):
                 color = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
-                corners, ids, rejectedImgPoints = cv2.aruco.detectMarkers(frame, arucoDict, parameters=arucoParams)
-                corners = [corner for ic, corner in enumerate(corners) if ids[ic] == arucoMarkerId]
+                corners, ids, rejectedImgPoints = cv2.aruco.detectMarkers(
+                    frame, arucoDict, parameters=arucoParams
+                )
+                corners = [
+                    corner
+                    for ic, corner in enumerate(corners)
+                    if ids[ic] == arucoMarkerId
+                ]
                 if len(corners) > 0:
-                    color = cv2.aruco.drawDetectedMarkers(color, corners, borderColor=(0, 0, 255))
+                    color = cv2.aruco.drawDetectedMarkers(
+                        color, corners, borderColor=(0, 0, 255)
+                    )
                     if undistortCorners[i] is True:
-                        func = cam.leftPixelToRectilinear if j == 0 else cam.rightPixelToRectilinear
+                        func = (
+                            cam.leftPixelToRectilinear
+                            if j == 0
+                            else cam.rightPixelToRectilinear
+                        )
                         corners = np.apply_along_axis(func, -1, corners)
                     cm = cam.getCameraMatrix(j)
                     dc = np.zeros(5)
-                    rvecs, tvecs, objpts = cv2.aruco.estimatePoseSingleMarkers(corners, args.length, cm, dc)
+                    rvecs, tvecs, objpts = cv2.aruco.estimatePoseSingleMarkers(
+                        corners, args.length, cm, dc
+                    )
                     for k, tvec in enumerate(tvecs):
                         rvec = rvecs[k]
                         print(tvec[0])
                         positions.append(tvec[0])
-                    if undistortCorners[i] is not True: #would not work
+                    if undistortCorners[i] is not True:  # would not work
                         color = cv2.drawFrameAxes(color, cm, dc, rvec, tvec, 0.05)
-                cv2.imshow(f"{type(cam).__name__}_{j}", cv2.resize(color, (0, 0), fx = 0.5, fy = 0.5))
+                cv2.imshow(
+                    f"{type(cam).__name__}_{j}",
+                    cv2.resize(color, (0, 0), fx=0.5, fy=0.5),
+                )
             if len(positions) == 2:
                 perSensorPosition[cid] = cam.leftRightToDevice(positions)
         for i, tid in enumerate(trackersId):
@@ -179,45 +199,44 @@ if __name__ == "__main__":
                 allPositions[i].append(position)
         if waitedKey == ord("q"):
             break
-            
+
     for i, sensor in enumerate(sensors):
         sensor.release()
-    
+
     print(f"{len(allPositions[0])} samples recorded")
-    calibration = {
-        "eye_offset": None,
-        "input_offset": None,
-        "ipd": 64.0
-    }
+    calibration = {"eye_offset": None, "input_offset": None, "ipd": 64.0}
     if len(allPositions[0]) > 0:
         for i, sensor in enumerate(sensors):
             if args.record is True:
-                np.savetxt(f"points_{type(sensor).__name__}.csv", allPositions[i], delimiter=",")
+                np.savetxt(
+                    f"points_{type(sensor).__name__}.csv",
+                    allPositions[i],
+                    delimiter=",",
+                )
 
             if i > 0:
                 r, t = alignmentFunc(allPositions[0], allPositions[i])
-                print("From:", type(sensors[0]).__name__, "to:", type(sensors[i]).__name__)
+                print(
+                    "From:", type(sensors[0]).__name__, "to:", type(sensors[i]).__name__
+                )
                 print("Unity")
-                ru = rotToEuler(r) * (-1, 1, -1) #Flipped y OpenCV to Unity
-                rqu = rotToQuat(r) * (-1, 1, -1, 1) #Flipped y OpenCV to Unity
-                tu = t * (1, -1, 1) #Flipped y OpenCV to Unity
+                ru = rotToEuler(r) * (-1, 1, -1)  # Flipped y OpenCV to Unity
+                rqu = rotToQuat(r) * (-1, 1, -1, 1)  # Flipped y OpenCV to Unity
+                tu = t * (1, -1, 1)  # Flipped y OpenCV to Unity
                 print("r: ", f"Vector3({','.join(str(x) for x in ru)})")
                 print("r: ", f"Quaternion({','.join(str(x) for x in rqu)})")
                 print("t: ", f"Vector3({','.join(str(x) for x in tu)})")
                 print("OpenCV")
-                print("r =", np.array2string(r, separator=','))
-                print("t =", np.array2string(t, separator=','))
+                print("r =", np.array2string(r, separator=","))
+                print("t =", np.array2string(t, separator=","))
                 sensor_name = type(sensors[i]).__name__
                 if sensor_name == "XvisioCamera":
                     rqu = quat_mul(rqu, np.array([0.0, 0.0, 1.0, 0.0]))
-                transform = [
-                    tu.tolist(),
-                    rqu.tolist()
-                ]
+                transform = [tu.tolist(), rqu.tolist()]
                 if sensor_name == "T265Camera":
                     calibration["eye_offset"] = transform
                 if sensor_name == "XvisioCamera":
-                    
+
                     calibration["eye_offset"] = transform
                 elif sensor_name == "LeapCamera":
                     calibration["input_offset"] = transform
