@@ -771,16 +771,16 @@ if __name__ == "__main__":
     if stage1 and stage2:
 
         raise RuntimeError(
-            "Use either --save-reference " "or --reference-json, not both."
+            "Use either -sr" "or -rs, not both."
         )
 
     if not stage1 and not stage2:
 
         raise RuntimeError(
             "You must specify either:\n"
-            "  --save-reference eye_board.json\n"
+            "  -sr\n"
             "or:\n"
-            "  --reference-json eye_board.json"
+            "  -rs"
         )
 
     if stage1:
@@ -937,10 +937,6 @@ if __name__ == "__main__":
             baseline = stereo_baseline_meters(sensor_name)
 
             print(f"    {sensor_name}: " f"{baseline * 1000.0:.1f} mm")
-
-        print()
-        print("The board may move during this stage.")
-        print()
 
         # ----------------------------------------------------
         # Load Stage 1 reference
@@ -1479,7 +1475,7 @@ if __name__ == "__main__":
         print(
             f"    python betweenSensorBoard.py "
             f"-s <OtherSensorA OtherSensorB> "
-            f"--reference-json "
+            f"--rs "
             f"{args.save_reference}"
         )
 

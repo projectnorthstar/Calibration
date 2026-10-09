@@ -1511,14 +1511,12 @@ if __name__ == "__main__":
 
     parser.add_argument(
         "-sr",
-        "--save-reference",
         help=("Stage 1: save the Board -> Eye reference " "to this JSON file"),
         default=None,
     )
 
     parser.add_argument(
         "-rs",
-        "--reference-json",
         help=("Stage 2: load the Board -> Eye reference " "from this JSON file"),
         default=None,
     )
@@ -1572,9 +1570,9 @@ if __name__ == "__main__":
 
         raise RuntimeError(
             "You must specify either:\n"
-            "  --save-reference eye_board.json\n"
+            "  -sr\n"
             "or:\n"
-            "  --reference-json eye_board.json"
+            "  -rs"
         )
 
     if stage1:
@@ -1796,13 +1794,6 @@ if __name__ == "__main__":
             baseline = sensors[cid].baseline
 
             print(f"    {sensor_name}: " f"{baseline * 1000.0:.1f} mm")
-
-        print()
-
-        print("The board may move during this stage.")
-
-        print()
-
         # ----------------------------------------------------
         # Load Stage 1 reference
         # ----------------------------------------------------
@@ -2502,9 +2493,9 @@ if __name__ == "__main__":
         print()
 
         print(
-            f"    python betweenSensorBoard.py "
-            f"-s <OtherSensorA OtherSensorB> "
-            f"--reference-json "
+            f"    python betweenSensorBoardKabsch.py "
+            f"-s OtherSensorA OtherSensorB "
+            f"-rs "
             f"{args.save_reference}"
         )
 
