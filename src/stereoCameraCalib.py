@@ -3,7 +3,19 @@ import numpy as np
 import cv2
 import json
 import os
-
+def orient_camera_frame(frame, rotation):
+    """Rotate a complete camera frame according to its physical mounting."""
+    if rotation == 180:
+        half = frame.shape[1] // 2
+        left_eye = cv2.rotate(frame[:, half:half * 2], cv2.ROTATE_180)
+        right_eye = cv2.rotate(frame[:, :half], cv2.ROTATE_180)
+        return np.hstack((right_eye, left_eye))
+    if rotation == 0:
+        half = frame.shape[1] // 2
+        left_eye = frame[:, :half]
+        right_eye = frame[:, half:half * 2]
+        return np.hstack((right_eye, left_eye))
+    raise ValueError("Camera rotation must be 0 or 180")
 
 class Calibrator:
     def __init__(self):
@@ -11,10 +23,10 @@ class Calibrator:
         self.img_size = None
         self.left_pts = []
         self.right_pts = []
-        self.pattern_size = (8, 7)
+        self.pattern_size = (9, 6)
         self.criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 50, 1e-3)
         self.cal_res = {}
-        self.square_size = 0.03
+        self.square_size = 0.029
         self.subpix_win_size = (11, 11)
         return
 
@@ -137,6 +149,7 @@ if __name__ == "__main__":
             break
         ret, frame = cap.read()
         if ret is True:
+            frame = orient_camera_frame(frame,0)
             calib.frame_queue.append(frame)
             frame = calib.process_frame(record)
             cv2.imshow("frame", frame)

@@ -227,6 +227,8 @@ class Cv2CameraThread(CameraThread):
     def _tinit(self):
         self._cap = cv2.VideoCapture(self._index)
         path = self._calibrationFile
+        print("Loaded Calibration File: ")
+        print(path)
         if os.path.isabs(path) is False:
             path = os.path.join(os.path.dirname(__file__), path)
         with open(path) as f:
@@ -566,7 +568,7 @@ class XvisioCamera(Camera):
 
     @property
     def baseline(self):
-        return self.cameraThread.baseline
+        return -0.064#//-((self.cameraThread.baseline / 10.0) * 2)
 
     @property
     def undistort(self):
@@ -728,7 +730,7 @@ class LeapCamera(Camera):
 
     @property
     def baseline(self):
-        return self.cameraThread.baseline
+        return 0.064
 
     @property
     def undistort(self):

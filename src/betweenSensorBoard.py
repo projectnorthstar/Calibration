@@ -888,36 +888,16 @@ if __name__ == "__main__":
         print("==============================================")
         print()
 
-        print("The camera is the Eye reference.")
-
+        print("The camera is the Eye reference. Measuring: Board -> Eye")
         print()
-
-        print("Measuring:")
-
-        print()
-
-        print("    Board -> Eye")
-
-        print()
-
         print("Using BOTH stereo views.")
-
         print("Pose origin: stereo camera centre.")
-
-        print()
-
         print(f"Stereo baseline: " f"{eyeBaseline * 1000.0:.1f} mm")
-
         print()
 
         print("Saving reference to:")
-
         print(f"    {args.save_reference}")
-
-        print()
-
         print("Keep the board rigidly attached " "to the eye camera.")
-
         print()
 
     # --------------------------------------------------------
@@ -927,7 +907,6 @@ if __name__ == "__main__":
     if stage2:
 
         if len(camerasId) == 0:
-
             raise RuntimeError("Stage 2 requires at least one camera.")
 
         print()
@@ -936,28 +915,17 @@ if __name__ == "__main__":
         print("==============================================")
         print()
 
-        print("Reference:")
-
-        print("    Board -> Eye")
-
+        print("Reference:    Board -> Eye")
         print()
-
-        print("For every other camera:")
-
-        print("    Board -> Other Sensor")
-
+        print("For every other camera:    Board -> Other Sensor")
         print()
 
         print("Calculated:")
-
         print("    Other Sensor -> Eye")
-
         print()
 
         print("Using BOTH stereo views.")
-
         print("Each pose origin is the centre " "between the stereo cameras.")
-
         print()
 
         print("Stereo baselines:")
@@ -971,9 +939,7 @@ if __name__ == "__main__":
             print(f"    {sensor_name}: " f"{baseline * 1000.0:.1f} mm")
 
         print()
-
         print("The board may move during this stage.")
-
         print()
 
         # ----------------------------------------------------
@@ -1339,17 +1305,11 @@ if __name__ == "__main__":
                 break
 
         else:
-
             if all(
                 len(otherSensorTransforms[cid]) >= args.samples for cid in camerasId
             ):
 
                 break
-
-        # ----------------------------------------------------
-        # Manual exit
-        # ----------------------------------------------------
-
         if waitedKey == ord("q"):
 
             break
