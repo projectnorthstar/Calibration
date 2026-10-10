@@ -1400,8 +1400,54 @@ def opencv_to_unity(T):
         t_unity.tolist(),
         q_unity.tolist(),
     ]
+# ============================================================
+# OpenCV -> OpenXR
+# ============================================================
 
+def opencv_to_openxr(T):
+    """
+    Convert an OpenCV rigid transform to OpenXR coordinates.
 
+    Supplied T is:
+
+        Other Sensor -> Eye
+
+    OpenCV:
+
+        +X = right
+        +Y = down
+        +Z = forward
+
+    OpenXR:
+
+        +X = right
+        +Y = up
+        -Z = forward
+    """
+
+    ti = invert_transform(T)
+
+    C = np.diag(
+        [
+            1.0,
+            -1.0,
+            -1.0,
+        ]
+    )
+
+    R_cv = ti[:3, :3]
+    t_cv = ti[:3, 3]
+
+    R_openxr = C @ R_cv @ C
+
+    t_openxr = C @ t_cv
+
+    q_openxr = rotToQuat(R_openxr)
+
+    return [
+        t_openxr.tolist(),
+        q_openxr.tolist(),
+    ]
 # ============================================================
 # Main
 # ============================================================
@@ -2656,48 +2702,8 @@ if __name__ == "__main__":
 
                 print(f"    Max:    " f"{np.max(sensor_kabsch_errors) * 1000.0:.3f} mm")
 
-            # ------------------------------------------------
-            # Unity conversion
-            # ------------------------------------------------
 
-            unity_transform = opencv_to_unity(T_other_to_eye)
-
-            # ------------------------------------------------
-            # XVisio correction
-            #
-            # Kept disabled exactly as in your original file.
-            # ------------------------------------------------
-
-            # if sensor_name == "XvisioCamera":
-            #
-            #     q_z180 = np.array(
-            #         [
-            #             0.0,
-            #             0.0,
-            #             1.0,
-            #             0.0
-            #         ],
-            #         dtype=np.float64
-            #     )
-            #
-            #     q_original = np.asarray(
-            #         unity_transform[1],
-            #         dtype=np.float64
-            #     )
-            #
-            #     q_corrected = quat_mul(
-            #         q_z180,
-            #         q_original
-            #     )
-            #
-            #     q_corrected /= np.linalg.norm(
-            #         q_corrected
-            #     )
-            #
-            #     unity_transform = [
-            #         unity_transform[0],
-            #         q_corrected.tolist()
-            #     ]
+            openxr_transform = opencv_to_openxr(T_other_to_eye)
 
             print()
 
@@ -2707,13 +2713,13 @@ if __name__ == "__main__":
 
             print("translation:")
 
-            print("Vector3(" + ",".join(str(x) for x in unity_transform[0]) + ")")
+            print("Vector3(" + ",".join(str(x) for x in openxr_transform[0]) + ")")
 
             print()
 
             print("rotation:")
 
-            print("Quaternion(" + ",".join(str(x) for x in unity_transform[1]) + ")")
+            print("Quaternion(" + ",".join(str(x) for x in openxr_transform[1]) + ")")
 
             print()
 
@@ -2721,7 +2727,7 @@ if __name__ == "__main__":
             # Generic sensor offset
             # ------------------------------------------------
 
-            calibration["sensor_offsets"][sensor_name] = unity_transform
+            calibration["sensor_offsets"][sensor_name] = openxr_transform
 
             # ------------------------------------------------
             # Preserve original fields
@@ -2729,14 +2735,14 @@ if __name__ == "__main__":
 
             if sensor_name == "LeapCamera":
 
-                calibration["input_offset"] = unity_transform
+                calibration["input_offset"] = openxr_transform
 
             elif sensor_name in (
                 "T265Camera",
                 "XvisioCamera",
             ):
 
-                calibration["eye_offset"] = unity_transform
+                calibration["eye_offset"] = openxr_transform
 
             # ------------------------------------------------
             # Optional CSV

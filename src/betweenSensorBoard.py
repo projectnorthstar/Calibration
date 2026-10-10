@@ -306,7 +306,50 @@ def opencv_to_unity(T):
     q_unity = rotToQuat(R_unity)
 
     return [t_unity.tolist(), q_unity.tolist()]
+def opencv_to_openxr(T):
+    """
+    Convert an OpenCV rigid transform to OpenXR coordinates.
 
+    Supplied T is:
+
+        Other Sensor -> Eye
+
+    OpenCV:
+
+        +X = right
+        +Y = down
+        +Z = forward
+
+    OpenXR:
+
+        +X = right
+        +Y = up
+        -Z = forward
+    """
+
+    ti = invert_transform(T)
+
+    C = np.diag(
+        [
+            1.0,
+            -1.0,
+            -1.0,
+        ]
+    )
+
+    R_cv = ti[:3, :3]
+    t_cv = ti[:3, 3]
+
+    R_openxr = C @ R_cv @ C
+
+    t_openxr = C @ t_cv
+
+    q_openxr = rotToQuat(R_openxr)
+
+    return [
+        t_openxr.tolist(),
+        q_openxr.tolist(),
+    ]
 
 # ============================================================
 # ArUco board helpers
@@ -1603,97 +1646,26 @@ if __name__ == "__main__":
             print(f"    Max:    " f"{np.max(final_rotation_errors):.5f} deg")
 
             # ------------------------------------------------
-            # Unity conversion
+            # Openxr conversion
             # ------------------------------------------------
 
-            unity_transform = opencv_to_unity(T_other_to_eye)
-
-            # ------------------------------------------------
-            # XVisio correction
-            #
-            # Apply a 180 degree rotation around GLOBAL
-            # Unity Z.
-            #
-            # Quaternion:
-            #
-            #     [0, 0, 1, 0]
-            #
-            # and:
-            #
-            #     q_final = q_z180 * q
-            #
-            # This is equivalent to the previous:
-            #
-            #     R_z180 @ R
-            # ------------------------------------------------
-
-            #            if sensor_name == "XvisioCamera":
-
-            # 180 degrees around Unity Z.
-            #
-            # Quaternion format:
-            #     [x, y, z, w]
-            #
-            # sin(180/2) = 1
-            # cos(180/2) = 0
-            #
-            #                q_z180 = np.array(
-            #                    [
-            #                        0.0,
-            #                        0.0,
-            #                        1.0,
-            #                        0.0
-            #                    ],
-            #                    dtype=np.float64
-            #                )
-
-            #                q_original = np.asarray(
-            #                    unity_transform[1],
-            #                    dtype=np.float64
-            #                )
-
-            # Apply the Z rotation to the existing Unity rotation.
-            #                q_corrected = quat_mul(
-            #                    q_z180,
-            #                    q_original
-            #                )
-
-            #                q_corrected /= np.linalg.norm(
-            #                    q_corrected
-            #                )
-            #                print("Original Unity quaternion:")
-            #                print(unity_transform[1])#
-            #
-            #               print("Z180 quaternion:")
-            #               print(q_z180.tolist())
-
-            #                print("Corrected Unity quaternion:")
-            #                print(q_corrected.tolist())
-            #                unity_transform = [
-            #                    unity_transform[0],
-            #                    q_corrected.tolist()
-            #                ]
-
-            #                print()
-            #                print(
-            #                    "XVisio: applied 180° rotation around Unity Z"
-            #                )
+            openxr_transform = opencv_to_openxr(T_other_to_eye)
 
             print()
 
-            print("Unity")
+            print("Openxr")
 
             print()
 
             print("translation:")
 
-            print("Vector3(" + ",".join(str(x) for x in unity_transform[0]) + ")")
+            print("Vector3(" + ",".join(str(x) for x in openxr_transform[0]) + ")")
 
             print()
 
             print("rotation:")
 
-            print("Quaternion(" + ",".join(str(x) for x in unity_transform[1]) + ")")
+            print("Quaternion(" + ",".join(str(x) for x in openxr_transform[1]) + ")")
 
             print()
 
@@ -1701,7 +1673,7 @@ if __name__ == "__main__":
             # Generic sensor offset
             # ------------------------------------------------
 
-            calibration["sensor_offsets"][sensor_name] = unity_transform
+            calibration["sensor_offsets"][sensor_name] = openxr_transform
 
             # ------------------------------------------------
             # Preserve original fields
@@ -1709,11 +1681,11 @@ if __name__ == "__main__":
 
             if sensor_name == "LeapCamera":
 
-                calibration["input_offset"] = unity_transform
+                calibration["input_offset"] = openxr_transform
 
             elif sensor_name in ("T265Camera", "XvisioCamera"):
 
-                calibration["eye_offset"] = unity_transform
+                calibration["eye_offset"] = openxr_transform
 
             # ------------------------------------------------
             # Optional CSV
