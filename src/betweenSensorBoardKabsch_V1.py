@@ -1459,14 +1459,14 @@ if __name__ == "__main__":
     # Configuration
     # --------------------------------------------------------
 
-    arucoMarkerLength = 0.03
+    arucoMarkerLength = 0.0295
 
     boardCols = 5
     boardRows = 7
 
     boardMarkerSeparation = 0.005
 
-    samplesRequired = 400
+    samplesRequired = 200
 
     # Maximum RMS Kabsch error.
     #
@@ -1507,6 +1507,51 @@ if __name__ == "__main__":
             "kwargs": {
                 "index": 0,
                 "exposure": 0,
+            },
+            "exposure": {
+                "minimum": -8,
+                "maximum": 0,
+                "singleStep": 1,
+                "value": 0,
+            },
+        },
+        "Cv2CameraTop": {
+            "cls": Cv2Camera,
+            "kwargs": {
+                "index": 0,
+                "exposure": 0,
+                "undistort": True,
+                "upsideDown": True
+            },
+            "exposure": {
+                "minimum": -8,
+                "maximum": 0,
+                "singleStep": 1,
+                "value": 0,
+            },
+        },
+        "Cv2CameraBot": {
+            "cls": Cv2Camera,
+            "kwargs": {
+                "index": 1,
+                "exposure": 0,
+                "undistort": True,
+                "upsideDown": False,
+            },
+            "exposure": {
+                "minimum": -8,
+                "maximum": 0,
+                "singleStep": 1,
+                "value": 0,
+            },
+        },
+        "Cv2CameraBottom": {
+            "cls": Cv2Camera,
+            "kwargs": {
+                "index": 1,
+                "exposure": 0,
+                "undistort": True,
+                "upsideDown": False
             },
             "exposure": {
                 "minimum": -8,
@@ -1557,12 +1602,14 @@ if __name__ == "__main__":
 
     parser.add_argument(
         "-sr",
-        help=("Stage 1: save the Board -> Eye reference " "to this JSON file"),
+        "--save_reference",
+        help=("Stage 1: save the top/bottom sensor and midpoint reference " "to this JSON file"),
         default=None,
     )
 
     parser.add_argument(
         "-rs",
+        "--reference_json",
         help=("Stage 2: load the Board -> Eye reference " "from this JSON file"),
         default=None,
     )
@@ -1609,7 +1656,7 @@ if __name__ == "__main__":
     if stage1 and stage2:
 
         raise RuntimeError(
-            "Use either --save-reference " "or --reference-json, not both."
+            "Use either -sr " "or --rs, not both."
         )
 
     if not stage1 and not stage2:
@@ -1623,13 +1670,12 @@ if __name__ == "__main__":
 
     if stage1:
 
-        if len(args.sensors) != 1:
-
-            raise RuntimeError("Stage 1 requires exactly one eye sensor.")
-
-        if args.sensors[0] not in supportedCameras:
-
-            raise RuntimeError("Stage 1 requires a camera as the eye sensor.")
+        required_stage1_sensors = ["Cv2CameraTop", "Cv2CameraBot"]
+        if args.sensors != required_stage1_sensors:
+            raise RuntimeError(
+                "Stage 1 requires sensors in this order: "
+                "-s Cv2CameraTop Cv2CameraBot"
+            )
 
     # --------------------------------------------------------
     # ArUco dictionary
@@ -1711,80 +1757,75 @@ if __name__ == "__main__":
     trackersId = tuple(trackersId)
 
     sensors = tuple(sensors)
-    while not all(sensors[camId].ready for camId in camerasId):
+    # Wait for every requested camera, reporting readiness individually.
+    # This also makes it clear which device failed instead of appearing to
+    # hang while only one camera window is visible.
+    camera_ready_since = time.time()
+    last_ready_report = 0.0
+    camera_ready_timeout = 30.0
 
-        time.sleep(1)
+    for cid in camerasId:
+        print(f"Opening {args.sensors[cid]} (sensor slot {cid})...", flush=True)
+
+    while not all(sensors[camId].ready for camId in camerasId):
+        now = time.time()
+
+        if now - last_ready_report >= 1.0:
+            states = ", ".join(
+                f"{args.sensors[cid]}={'READY' if sensors[cid].ready else 'WAITING'}"
+                for cid in camerasId
+            )
+            print(f"Camera startup: {states}", flush=True)
+            last_ready_report = now
+
+        if now - camera_ready_since > camera_ready_timeout:
+            failed = [
+                f"{args.sensors[cid]} (slot {cid})"
+                for cid in camerasId
+                if not sensors[cid].ready
+            ]
+            for sensor in sensors:
+                try:
+                    sensor.release()
+                except Exception:
+                    pass
+            raise RuntimeError(
+                "Timed out waiting for camera(s) to become ready: "
+                + ", ".join(failed)
+                + ". Check that both devices are connected and that their OpenCV "
+                  "camera indices are correct."
+            )
+
+        time.sleep(0.1)
+
+    print(
+        "Camera startup complete: "
+        + ", ".join(f"{args.sensors[cid]}=READY" for cid in camerasId),
+        flush=True,
+    )
     # --------------------------------------------------------
     # Stage 1 validation
     # --------------------------------------------------------
 
     if stage1:
 
-        if len(camerasId) != 1:
-
-            raise RuntimeError("Stage 1 requires exactly one camera.")
-
-        if len(trackersId) != 0:
-
-            raise RuntimeError("Trackers are not used during Stage 1.")
-
-        eyeCameraId = camerasId[0]
-
-        eyeSensor = sensors[eyeCameraId]
-
-        eyeSensorName = type(eyeSensor).__name__
-
-        eyeBaseline = eyeSensor.baseline
+        if len(camerasId) != 2 or len(trackersId) != 0:
+            raise RuntimeError("Stage 1 requires exactly the top and bottom cameras, and no trackers.")
 
         print()
         print("==============================================")
-        print(" ARUCO EYE / BOARD CALIBRATION - STAGE 1")
+        print(" ARUCO TOP / BOTTOM SENSOR CALIBRATION - STAGE 1")
         print("==============================================")
         print()
-
-        print("The camera is the Eye reference.")
-
+        print("Measuring each sensor pose relative to the ArUco board.")
+        print("The reference transform uses the origin midway between the top and bottom sensor origins.")
+        print("Each camera uses both stereo views; ArUco corners are triangulated and aligned using Kabsch.")
         print()
-
-        print("Measuring:")
-
-        print()
-
-        print("    Board -> Eye")
-
-        print()
-
-        print("Using BOTH stereo views.")
-
-        print("ArUco corners are triangulated and " "aligned using Kabsch.")
-
-        print()
-
-        print("Pose origin: stereo camera centre.")
-
-        print()
-
-        print(f"Stereo baseline: " f"{eyeBaseline * 1000.0:.1f} mm")
-
-        print()
-
-        print("Maximum Kabsch RMS: " f"{args.max_error * 1000.0:.2f} mm")
-
-        print(
-            "Maximum triangulation error: "
-            f"{args.max_triangulation_error * 1000.0:.2f} mm"
-        )
-
-        print()
-
-        print("Saving reference to:")
-
-        print(f"    {args.save_reference}")
-
-        print()
-
-        print("Keep the board rigidly attached " "to the eye camera.")
-
+        print(f"Top baseline:    {sensors[camerasId[0]].baseline * 1000.0:.1f} mm")
+        print(f"Bottom baseline: {sensors[camerasId[1]].baseline * 1000.0:.1f} mm")
+        print(f"Maximum Kabsch RMS: {args.max_error * 1000.0:.2f} mm")
+        print(f"Maximum triangulation error: {args.max_triangulation_error * 1000.0:.2f} mm")
+        print(f"Saving reference to: {args.save_reference}")
         print()
 
     # --------------------------------------------------------
@@ -1835,7 +1876,7 @@ if __name__ == "__main__":
 
         for cid in camerasId:
 
-            sensor_name = type(sensors[cid]).__name__
+            sensor_name = args.sensors[cid]
 
             baseline = sensors[cid].baseline
 
@@ -1845,7 +1886,7 @@ if __name__ == "__main__":
         # ----------------------------------------------------
 
         with open(
-            args.reference_json,
+            "./out/reference.json",
             "r",
         ) as f:
 
@@ -1885,16 +1926,20 @@ if __name__ == "__main__":
 
         R_eye_board = quatToRot(q)
 
-        T_eye_board = make_transform(
+        # Stage 1 stores the physical midpoint sensor pose relative to
+        # the marker (MidpointSensor -> Marker). Stage 2 calculations use
+        # the inverse convention (Marker/Board -> Eye), so invert here.
+        T_midpoint_to_board = make_transform(
             R_eye_board,
             translation,
         )
+        T_eye_board = invert_transform(T_midpoint_to_board)
 
-        print("Loaded Board -> Eye reference:")
+        print("Loaded Board -> Eye reference (inverse of stored midpoint pose):")
 
         print(
             np.array2string(
-                T_eye_board,
+                T_midpoint_to_board,
                 precision=6,
                 suppress_small=True,
             )
@@ -1910,7 +1955,13 @@ if __name__ == "__main__":
     # Sample storage
     # --------------------------------------------------------
 
+    # Stage 1 stores Board -> Sensor transforms for each camera, plus
+    # paired Board -> midpoint-origin transforms for the reference JSON.
     eyeBoardTransforms = []
+    stage1SensorTransforms = {
+        "Cv2CameraTop": [],
+        "Cv2CameraBot": [],
+    }
 
     otherSensorTransforms = {sensor_id: [] for sensor_id in camerasId}
 
@@ -1944,6 +1995,8 @@ if __name__ == "__main__":
         # Process cameras
         # ----------------------------------------------------
 
+        stage1FrameTransforms = {}
+
         for frame_index, cid in enumerate(camerasId):
 
             cam = sensors[cid]
@@ -1953,7 +2006,7 @@ if __name__ == "__main__":
             if frame is None:
                 continue
 
-            sensor_name = type(cam).__name__
+            sensor_name = args.sensors[cid]
 
             baseline = cam.baseline
 
@@ -2176,25 +2229,13 @@ if __name__ == "__main__":
 
                 if stage1:
 
-                    eyeBoardTransforms.append(T_stereo_board)
-
-                    rawBoardPoses[cid].append(
-                        T_stereo_board[
-                            :3,
-                            3,
-                        ]
-                    )
+                    sensor_key = args.sensors[cid]
+                    stage1FrameTransforms[sensor_key] = T_stereo_board
+                    stage1SensorTransforms[sensor_key].append(T_stereo_board)
+                    rawBoardPoses[cid].append(T_stereo_board[:3, 3].copy())
 
                     if diagnostics is not None:
-
                         kabschErrors[cid].append(diagnostics["rms"])
-
-                    print(
-                        f"\rEye board samples: "
-                        f"{len(eyeBoardTransforms)}/"
-                        f"{args.samples}",
-                        end="",
-                    )
 
                 # --------------------------------------------
                 # Stage 2
@@ -2315,6 +2356,32 @@ if __name__ == "__main__":
             )
 
         # ----------------------------------------------------
+        # Stage 1 paired sample: midpoint sensor pose expressed in marker
+        # coordinates. Invert Board -> Sensor to get each sensor's pose in
+        # the board frame, average their physical positions and orientations,
+        # then retain the result as MidpointSensor -> Marker.
+        # ----------------------------------------------------
+
+        if stage1 and all(
+            key in stage1FrameTransforms
+            for key in ("Cv2CameraTop", "Cv2CameraBot")
+        ):
+            T_top_board = stage1FrameTransforms["Cv2CameraTop"]
+            T_bottom_board = stage1FrameTransforms["Cv2CameraBot"]
+            T_top_to_board = invert_transform(T_top_board)
+            T_bottom_to_board = invert_transform(T_bottom_board)
+            T_midpoint_to_board = average_transforms(
+                [T_top_to_board, T_bottom_to_board]
+            )
+            eyeBoardTransforms.append(T_midpoint_to_board)
+
+            print(
+                f"\rPaired top/bottom board samples: "
+                f"{len(eyeBoardTransforms)}/{args.samples}",
+                end="",
+            )
+
+        # ----------------------------------------------------
         # Finish
         # ----------------------------------------------------
 
@@ -2359,12 +2426,14 @@ if __name__ == "__main__":
     if stage1:
 
         if len(eyeBoardTransforms) == 0:
+            raise RuntimeError(
+                "No paired valid ArUco board observations were recorded. "
+                "Both Cv2CameraTop and Cv2CameraBot must see the board."
+            )
+        if not stage1SensorTransforms["Cv2CameraTop"] or not stage1SensorTransforms["Cv2CameraBot"]:
+            raise RuntimeError("No valid board observations were recorded for one of the sensors.")
 
-            raise RuntimeError("No valid ArUco board observations " "were recorded.")
-
-        print(
-            f"{len(eyeBoardTransforms)} " f"valid stereo-centre board samples recorded."
-        )
+        print(f"{len(eyeBoardTransforms)} paired top/bottom board samples recorded.")
 
         # ----------------------------------------------------
         # First estimate
@@ -2406,16 +2475,19 @@ if __name__ == "__main__":
             )
 
         # ----------------------------------------------------
-        # Final average
+        # Final average. This is the midpoint sensor pose expressed in
+        # marker coordinates, so its translation is the physical midpoint
+        # between the two sensor origins (not the inverse-transform offset).
         # ----------------------------------------------------
 
-        T_eye_board = average_transforms(filteredTransforms)
+        T_midpoint_to_board = average_transforms(filteredTransforms)
+        T_eye_board = invert_transform(T_midpoint_to_board)
 
         print()
 
         print("==============================================")
 
-        print(" Board -> Eye")
+        print(" Midpoint Sensor -> Marker")
 
         print("==============================================")
 
@@ -2439,7 +2511,7 @@ if __name__ == "__main__":
 
             rotation_errors.append(
                 rotation_difference_degrees(
-                    T_eye_board[:3, :3],
+                    T_midpoint_to_board[:3, :3],
                     T[:3, :3],
                 )
             )
@@ -2463,7 +2535,7 @@ if __name__ == "__main__":
         for T in filteredTransforms:
 
             translation_errors.append(
-                np.linalg.norm(T[:3, 3] - T_eye_board[:3, 3]) * 1000.0
+                np.linalg.norm(T[:3, 3] - T_midpoint_to_board[:3, 3]) * 1000.0
             )
 
         print()
@@ -2480,7 +2552,11 @@ if __name__ == "__main__":
         # Kabsch statistics
         # ----------------------------------------------------
 
-        stage1_kabsch_errors = kabschErrors[eyeCameraId]
+        stage1_kabsch_errors = [
+            error
+            for cid in camerasId
+            for error in kabschErrors[cid]
+        ]
 
         if len(stage1_kabsch_errors) > 0:
 
@@ -2495,42 +2571,57 @@ if __name__ == "__main__":
             print(f"    Max:    " f"{np.max(stage1_kabsch_errors) * 1000.0:.3f} mm")
 
         # ----------------------------------------------------
-        # Quaternion
+        # Average each sensor pose and invert to Sensor -> Marker.
+        # T_midpoint_to_board is the midpoint sensor pose expressed in the
+        # marker frame; T_eye_board is its inverse for Stage 2 calculations.
         # ----------------------------------------------------
 
-        q = rotToQuat(T_eye_board[:3, :3])
+        T_top_board = average_transforms(stage1SensorTransforms["Cv2CameraTop"])
+        T_bottom_board = average_transforms(stage1SensorTransforms["Cv2CameraBot"])
+        T_top_to_marker = invert_transform(T_top_board)
+        T_bottom_to_marker = invert_transform(T_bottom_board)
 
-        reference_json = {
+        def pose_dict(T):
+            return {
+                "translation": T[:3, 3].tolist(),
+                "rotation": rotToQuat(T[:3, :3]).tolist(),
+            }
+
+        q = rotToQuat(T_midpoint_to_board[:3, :3])
+
+        reference = {
             "format": "aruco_eye_board_reference",
-            "version": 4,
+            "version": 6,
             "transform": {
-                "translation": (T_eye_board[:3, 3].tolist()),
+                "translation": T_midpoint_to_board[:3, 3].tolist(),
                 "rotation": q.tolist(),
             },
+            "TopSensorToMarker": pose_dict(T_top_to_marker),
+            "BottomSensorToMarker": pose_dict(T_bottom_to_marker),
+            "transform_description": "Midpoint between Cv2CameraTop and Cv2CameraBot, facing the ArUco marker; pose is expressed in marker coordinates (MidpointSensor -> Marker)",
         }
-
         with open(
-            args.save_reference,
+            "./out/reference.json",
             "w",
         ) as f:
 
             json.dump(
-                reference_json,
+                reference,
                 f,
                 indent=4,
             )
 
         print()
 
-        print("Saved Board -> Eye reference to:")
-
-        print(f"    {args.save_reference}")
-
+        print("Saved reference JSON to:")
+        print("./out/reference.json")
         print()
-
-        print("Reference origin:")
-
-        print("    Centre between stereo cameras")
+        print("Reference transform:")
+        print("    Midpoint between top/bottom sensor origins -> Marker")
+        print("    Translation is the physical midpoint in marker coordinates")
+        print("Stored sensor poses:")
+        print("    TopSensorToMarker:    top sensor -> marker")
+        print("    BottomSensorToMarker: bottom sensor -> marker")
 
         print()
 
@@ -2539,10 +2630,9 @@ if __name__ == "__main__":
         print()
 
         print(
-            f"    python betweenSensorBoardKabsch.py "
+            f"    python betweenSensorBoardKabsch_V1.py "
             f"-s OtherSensorA OtherSensorB "
-            f"-rs "
-            f"{args.save_reference}"
+            f"-rs True"
         )
 
         print()
@@ -2782,7 +2872,7 @@ if __name__ == "__main__":
         )
 
         with open(
-            "calibration.json",
+            "./out/sensor_calibration.json",
             "w",
         ) as f:
 

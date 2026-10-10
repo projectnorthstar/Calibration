@@ -20,7 +20,7 @@ class CameraThread(threading.Thread, metaclass=abc.ABCMeta):
 
     def __init__(self):
         threading.Thread.__init__(self)
-        self.undistort = False
+        self.undistort = True
         self._scheduledStop = False
         self._frameMutex = threading.Lock()
         self._leftRightImage = None
@@ -190,7 +190,7 @@ class IntelCameraThread(CameraThread):
 
 class Cv2CameraThread(CameraThread):
 
-    def __init__(self, index, fisheye, calibrationFile, autoExposure, exposure):
+    def __init__(self, index, fisheye, calibrationFile, autoExposure, exposure,upsideDown):
         super().__init__()
         self.calibration = None
         self.sides = ("left", "right")
@@ -200,6 +200,8 @@ class Cv2CameraThread(CameraThread):
         self._fisheye = fisheye
         self._autoExposure = autoExposure
         self._exposure = exposure
+        self._upsideDown = upsideDown
+        self.undistort = True
         return
 
     @property
@@ -243,37 +245,48 @@ class Cv2CameraThread(CameraThread):
                 self.calibration[key] = np.array(self.calibration[key])
 
         # 180° rotation about Z-axis
-        R_fix = np.array(
-            [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64
-        )
+#        R_fix = np.array(
+#            [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64
+#        )
 
         for i, side in enumerate(self.sides):
             cm = self.calibration[side + "CameraMatrix"]
             dc = self.calibration[side + "DistCoeffs"]
-            self.calibration[side + "Map"] = ufunc(
-                cm,
-                dc,
-                R_fix @ self.calibration[f"R{i + 1}"],
-                cm,
-                (self.calibration["imageWidth"], self.calibration["imageHeight"]),
-                cv2.CV_32FC1,
-            )
+            self.calibration[side + "Map"] = ufunc(cm, dc, self.calibration[f"R{i + 1}"], cm, (self.calibration["imageWidth"], self.calibration["imageHeight"]), cv2.CV_32FC1)
 
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.calibration["imageWidth"] << 1)
         self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.calibration["imageHeight"])
-        self._cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
-        self._cap.set(cv2.CAP_PROP_EXPOSURE, -1)
+        self._cap.set(cv2.CAP_PROP_EXPOSURE, self._exposure)        
+        self._cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0)
+        self._cap.set(cv2.CAP_PROP_FPS, 60)
         if "fps" in self.calibration:
             self._cap.set(cv2.CAP_PROP_FPS, self.calibration["fps"])
-        self._cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, self._autoExposure)
         self.exposure = self._exposure
+        self._exposureApplied = False
+        self._startTime = time.monotonic()
+        self._exposureDelay = 10
         return
-
+    def _orient_camera_frame(self,frame):
+        if self._upsideDown:
+            half = frame.shape[1] // 2
+            left_eye = cv2.rotate(frame[:, half:half * 2], cv2.ROTATE_180)
+            right_eye = cv2.rotate(frame[:, :half], cv2.ROTATE_180)
+            return np.hstack((right_eye, left_eye))
+        else:
+            half = frame.shape[1] // 2
+            left_eye = frame[:, :half]
+            right_eye = frame[:, half:half * 2]
+            return np.hstack((right_eye, left_eye))
     def _readLeftRightImage(self, undistort):
         _, frame = self._cap.read()
         if len(frame.shape) > 2:
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        frame = self._orient_camera_frame(frame)
         leftRightImage = np.hsplit(frame, 2)
+        if (not self._exposureApplied and time.monotonic() - self._startTime >= self._exposureDelay):
+            print("Applying Manual Exposure")
+            self._cap.set(cv2.CAP_PROP_EXPOSURE, self._exposure)
+            self._exposureApplied = True
         if undistort is True:
             for i, side in enumerate(self.sides):
                 leftRightImage[i] = cv2.remap(
@@ -363,7 +376,7 @@ class LeapMotionThread(CameraThread):
         return dm
 
     def _readLeftRightImage(self, undistort):
-        if self._imageSize != self._lib.GetImageSize():
+        if self._imageSize != self._lib.GetImageSize():                                                                                                                                                                                                                                                                             
             self._imageSize = self._lib.GetImageSize()
             self._lib.GetImageData.restype = POINTER(c_byte * self._imageSize * 2)
         data = self._lib.GetImageData()
@@ -795,10 +808,12 @@ class Cv2Camera(Camera):
         exposure=-3,
         undistort=True,
         fisheye=False,
-        calibrationFile="../data/Cv2CameraCalibration.json",
+        upsideDown=False,
+        calibrationFolder="../data"
     ):
+        self.calibrationFile=calibrationFolder+"/cameraCalibration_"+str(index)+".json"
         self.cameraThread = Cv2CameraThread(
-            index, fisheye, calibrationFile, autoExposure, exposure
+            index, fisheye, self.calibrationFile, autoExposure, exposure, upsideDown
         )
         self.undistort = undistort
         self.cameraThread.start()
