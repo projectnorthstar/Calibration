@@ -1,3 +1,4 @@
+import argparse
 import time
 import json
 
@@ -72,7 +73,7 @@ OBJ_POINTS = make_object_points()
 
 def orient_camera_frame(frame, camera_index):
     """Rotate a complete camera frame according to its physical mounting."""
-    rotation = CAMERA_ROTATIONS[camera_index] % 360
+    rotation = CAMERA_ROTATIONS[camera_index] % 360 if camera_index < len(CAMERA_ROTATIONS) else 0
     if rotation == 180:
         half = frame.shape[1] // 2
         left_eye = cv2.rotate(frame[:, half:half * 2], cv2.ROTATE_180)
@@ -325,9 +326,11 @@ def draw_board(frame, corners, colour=(0, 255, 0)):
 # ============================================================
 
 
-def main():
-    calibrations = [None, None]
-    undistort_maps = [None, None]
+def main(camera_count=1):
+    if camera_count < 1:
+        raise ValueError("camera_count must be at least 1")
+    calibrations = [None] * camera_count
+    undistort_maps = [None] * camera_count
 
     # --------------------------------------------------------
     # Load existing calibration
@@ -335,7 +338,7 @@ def main():
 
     try:
         loaded = np.load(CALIBRATION_FILE, allow_pickle=True)
-        calibrations = list(loaded["calibrations"])
+        calibrations = (list(loaded["calibrations"]) + [None] * camera_count)[:camera_count]
         if any(c is not None for c in calibrations):
             write_calibration_json(calibrations)
             print("Loaded existing calibration.")
@@ -348,7 +351,7 @@ def main():
 
     caps = []
 
-    for camera_index in range(2):
+    for camera_index in range(camera_count):
         cap = cv2.VideoCapture(camera_index)
         if not cap.isOpened():
             for c in caps:
@@ -366,17 +369,17 @@ def main():
         caps.append(cap)
 
     # Actual per-eye frame size, taken from the frames OpenCV returns.
-    image_sizes = [None, None]
-    current_detections = [None, None]
+    image_sizes = [None] * camera_count
+    current_detections = [None] * camera_count
 
     # --------------------------------------------------------
     # State
     # --------------------------------------------------------
 
-    all_left = [[], []]
-    all_right = [[], []]
-    last_capture = [0.0, 0.0]
-    message = ["Ready - press SPACE", "Ready - press SPACE"]
+    all_left = [[] for _ in range(camera_count)]
+    all_right = [[] for _ in range(camera_count)]
+    last_capture = [0.0] * camera_count
+    message = ["Ready - press SPACE"] * camera_count
 
     # --------------------------------------------------------
     # Main loop
@@ -386,7 +389,7 @@ def main():
         while True:
             displays = []
 
-            for i in range(2):
+            for i in range(camera_count):
                 ret, frame = caps[i].read()
 
                 if not ret or frame is None:
@@ -446,7 +449,7 @@ def main():
 
                     lines = [
                         f"W: {frame.shape[1]}, H: {frame.shape[0]}",
-                        f"CAMERA {i}  ROT={CAMERA_ROTATIONS[i]}deg",
+                        f"CAMERA {i}  ROT={(CAMERA_ROTATIONS[i] if i < len(CAMERA_ROTATIONS) else 0)}deg",
                         "CALIBRATED",
                         f"Stereo RMS: {calibrations[i]['rms']:.3f}px",
                         f"Baseline: {baseline_mm:.1f} mm",
@@ -478,7 +481,7 @@ def main():
 
                     lines = [
                         f"W: {frame.shape[1]}, H: {frame.shape[0]}",
-                        f"CAMERA {i}  ROT={CAMERA_ROTATIONS[i]}deg",
+                        f"CAMERA {i}  ROT={(CAMERA_ROTATIONS[i] if i < len(CAMERA_ROTATIONS) else 0)}deg",
                         f"Snapshots: {len(all_left[i])}/{NUM_IMAGES_REQUIRED}",
                         f"Left: {'OK' if detection['left_found'] else 'NO BOARD'}",
                         f"Right: {right_status}",
@@ -490,7 +493,7 @@ def main():
                 draw_panel(combined, lines)
                 displays.append(combined)
 
-            if len(displays) == 2:
+            if displays:
                 # Two stereo devices displayed vertically. Widths can differ
                 # between devices, so pad rather than letting vstack fail.
                 width = max(d.shape[1] for d in displays)
@@ -510,17 +513,17 @@ def main():
                 break
 
             if key == ord("r"):
-                all_left = [[], []]
-                all_right = [[], []]
-                calibrations = [None, None]
-                undistort_maps = [None, None]
-                message = ["Reset", "Reset"]
+                all_left = [[] for _ in range(camera_count)]
+                all_right = [[] for _ in range(camera_count)]
+                calibrations = [None] * camera_count
+                undistort_maps = [None] * camera_count
+                message = ["Reset"] * camera_count
                 print("All snapshots and calibrations reset.")
 
             elif key == ord(" "):
                 now = time.time()
 
-                for i in range(2):
+                for i in range(camera_count):
                     if calibrations[i] is not None:
                         continue
 
@@ -551,7 +554,7 @@ def main():
                     print(f"Camera {i}: {len(all_left[i])} samples recorded")
 
             elif key == ord("c"):
-                for i in range(2):
+                for i in range(camera_count):
                     if calibrations[i] is not None:
                         continue
 

@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QGridLayout,
+    QHBoxLayout,
     QGroupBox,
     QLabel,
     QLineEdit,
@@ -120,7 +121,13 @@ class Ui_V2Form(object):
         self.liveFeedCheckBox.setMinimumSize(QSize(72, 0))
         self.liveFeedCheckBox.setChecked(True)
 
-        self.formLayout.setWidget(1, QFormLayout.FieldRole, self.liveFeedCheckBox)
+        self.feedOptionsLayout = QHBoxLayout()
+        self.feedOptionsLayout.setObjectName("feedOptionsLayout")
+        self.feedOptionsLayout.addWidget(self.liveFeedCheckBox)
+        self.flippedCheckBox = QCheckBox(self.groupBox_2)
+        self.flippedCheckBox.setObjectName("flippedCheckBox")
+        self.feedOptionsLayout.addWidget(self.flippedCheckBox)
+        self.formLayout.setLayout(1, QFormLayout.FieldRole, self.feedOptionsLayout)
 
         self.label_4 = QLabel(self.groupBox_2)
         self.label_4.setObjectName("label_4")
@@ -369,6 +376,9 @@ class Ui_V2Form(object):
         )
         self.liveFeedCheckBox.setText(
             QCoreApplication.translate("V2Form", "Live feed", None)
+        )
+        self.flippedCheckBox.setText(
+            QCoreApplication.translate("V2Form", "Flipped", None)
         )
         self.label_4.setText(QCoreApplication.translate("V2Form", "Exposure", None))
         self.groupBox_3.setTitle(

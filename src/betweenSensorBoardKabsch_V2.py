@@ -1,3 +1,5 @@
+# nuitka-project: --mode=onefile
+# nuitka-project: --output-filename=BetweenSensorAlignment.exe
 from utils.cameras import T265Camera, XvisioCamera, LeapCamera, Cv2Camera
 from utils.trackers import Alt
 from utils.transformHelpers import rotToEuler, rotToQuat
@@ -212,6 +214,25 @@ def quat_mul(q1, q2):
         ],
         dtype=np.float64,
     )
+
+
+def pose_to_transform(pose):
+    """Convert [translation, quaternion_xyzw] into a 4x4 rigid transform."""
+    translation, quaternion = pose
+    quaternion = quaternion_normalize(np.asarray(quaternion, dtype=np.float64))
+    return make_transform(quatToRot(quaternion), np.asarray(translation, dtype=np.float64))
+
+
+def relative_sensor_offset(reference_pose, target_pose):
+    """Return target pose relative to reference sensor (reference -> target).
+
+    Input poses are Eye -> Sensor transforms expressed in OpenXR coordinates.
+    The returned transform is Reference Sensor -> Target Sensor.
+    """
+    T_eye_reference = pose_to_transform(reference_pose)
+    T_eye_target = pose_to_transform(target_pose)
+    T_reference_target = invert_transform(T_eye_reference) @ T_eye_target
+    return transform_to_json(T_reference_target)
 
 
 # ============================================================
@@ -2765,11 +2786,10 @@ if __name__ == "__main__":
             # ------------------------------------------------
 
             if sensor_name == "LeapCamera":
-                
-                # ------------------------------------------------
-                # This should be the 6DoF -> UL tracker, since unity consideres the Camera as the eye, not the pose TO the eye
-                # ------------------------------------------------
-                calibration["input_offset"] = openxr_transform
+                # Store Eye -> Leap for now. The final input_offset is
+                # calculated relative to the 6DOF tracker after all
+                # sensor calibrations have been processed.
+                pass
 
             elif sensor_name in (
                 "T265Camera",
@@ -2793,6 +2813,37 @@ if __name__ == "__main__":
                 )
 
                 print(f"Saved raw board positions to: " f"{filename}")
+
+        # ----------------------------------------------------
+        # Leap input offset relative to the 6DOF tracker.
+        #
+        # sensor_offsets contains Eye -> Sensor poses in OpenXR space.
+        # Therefore:
+        #   T_6dof_to_leap = inverse(T_eye_to_6dof) @ T_eye_to_leap
+        # ----------------------------------------------------
+
+        leap_pose = calibration["sensor_offsets"].get("LeapCamera")
+        tracking_names = ("T265Camera", "XvisioCamera")
+        available_tracking = [
+            name for name in tracking_names
+            if name in calibration["sensor_offsets"]
+        ]
+
+        if leap_pose is not None:
+            if len(available_tracking) == 1:
+                tracking_name = available_tracking[0]
+                calibration["input_offset"] = relative_sensor_offset(
+                    calibration["sensor_offsets"][tracking_name], leap_pose
+                )
+                print(f"Leap input_offset: {tracking_name} -> LeapCamera (OpenXR)")
+            elif len(available_tracking) == 0:
+                print("WARNING: Leap calibrated but no T265/Xvisio 6DOF sensor "
+                      "was calibrated; input_offset remains null.")
+            else:
+                raise RuntimeError(
+                    "Both T265 and Xvisio were calibrated. Cannot choose "
+                    "the 6DOF reference for Leap input_offset unambiguously."
+                )
 
         # ----------------------------------------------------
         # Final JSON

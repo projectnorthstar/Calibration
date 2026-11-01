@@ -320,7 +320,7 @@ class CalibrationWidget(QWidget):
             },
             "Cv2Camera_0": {
                 "cls": Cv2Camera,
-                "kwargs": {"index": 0, "upsideDown": True},
+                "kwargs": {"index": 0, "upsideDown": False},
                 "exposure": {"minimum": -8, "maximum": -1, "singleStep": 1, "value": -1},
             },
             "Cv2Camera_1": {
@@ -342,6 +342,7 @@ class CalibrationWidget(QWidget):
         self.ui.widthBitsPushButton.pressed.connect(self.onWidthBitsPressed)
         self.ui.heightBitsPushButton.pressed.connect(self.onHeightBitsPressed)
         self.ui.polyFitPushButton.pressed.connect(self.onPolyFitPressed)
+        self.ui.flippedCheckBox.stateChanged.connect(self.onFlippedStateChange)
         self.ui.undistortCheckBox.stateChanged.connect(self.onUndistortStateChanged)
         self.ui.maskThresholdSlider.valueChanged.connect(self.onMaskThresholdChanged)
         self.ui.exposureSlider.valueChanged.connect(self.onExposureValueChanged)
@@ -416,6 +417,7 @@ class CalibrationWidget(QWidget):
         #init camera according to GUI
         self.onUndistortStateChanged(self.ui.undistortCheckBox.checkState().value)
         self.onExposureValueChanged(self.ui.exposureSlider.value())
+        self.onFlippedStateChange(self.ui.flippedCheckBox.value())
         return
         
     def closeEvent(self, event):
@@ -428,7 +430,14 @@ class CalibrationWidget(QWidget):
     def onCreateMaskPressed(self):
         self.coroutines["createMask"] = self.calibrationManager.createMonitorMaskRoutine(self.selectedCamera, self.patternScreen, self.resultArea, self.ui.maskThresholdSlider.value())
         return
+
+    def onFlippedStateChange(self, value):
         
+        print(f"Flipped Checked: {value}")
+        if self.selectedCamera is not None:                
+            self.selectedCamera.flip = value == 2
+        return
+
     def onUndistortStateChanged(self, value):
         if self.selectedCamera is not None:
             self.selectedCamera.undistort = value == 2

@@ -7,6 +7,7 @@ import threading
 from ctypes import *
 import time
 import os
+import sys
 import json
 
 
@@ -200,7 +201,7 @@ class Cv2CameraThread(CameraThread):
         self._fisheye = fisheye
         self._autoExposure = autoExposure
         self._exposure = exposure
-        self._upsideDown = upsideDown
+        self.flip = upsideDown
         self.undistort = True
         return
 
@@ -267,7 +268,7 @@ class Cv2CameraThread(CameraThread):
         self._exposureDelay = 10
         return
     def _orient_camera_frame(self,frame):
-        if self._upsideDown:
+        if self.flip:
             half = frame.shape[1] // 2
             left_eye = cv2.rotate(frame[:, half:half * 2], cv2.ROTATE_180)
             right_eye = cv2.rotate(frame[:, :half], cv2.ROTATE_180)
@@ -328,8 +329,11 @@ class LeapMotionThread(CameraThread):
         return
 
     def _tinit(self):
+        BASE_DIR = os.path.dirname(os.path.abspath(sys.argv[0]))
+        libraryLoc=BASE_DIR+"/libs/ultraleap/LeapService.dll"
+        print(f"Library Loc: {libraryLoc}")
         self._lib = cdll.LoadLibrary(
-            os.path.join(os.path.dirname(__file__), r"libs\ultraleap\LeapService.dll")
+            os.path.join(os.path.dirname(__file__),libraryLoc)
         )
 
         self._lib.PixelToRectilinear.argtypes = [c_uint, c_float, c_float]
@@ -429,8 +433,11 @@ class XvisioCameraThread(CameraThread):
         return
 
     def _tinit(self):
+        BASE_DIR = os.path.dirname(os.path.abspath(sys.argv[0]))
+        libraryLoc=BASE_DIR+"/libs/xvisio/XvisioService.dll"        
+        print(f"Library Loc: {libraryLoc}")
         self._lib = cdll.LoadLibrary(
-            os.path.join(os.path.dirname(__file__), r"libs\xvisio\XvisioService.dll")
+            os.path.join(os.path.dirname(__file__),libraryLoc)
         )
 
         self._lib.PixelToRectilinear.argtypes = [c_uint, c_float, c_float, c_bool]
@@ -809,9 +816,12 @@ class Cv2Camera(Camera):
         undistort=True,
         fisheye=False,
         upsideDown=False,
-        calibrationFolder="../data"
+        calibrationFolder="./data"
     ):
-        self.calibrationFile=calibrationFolder+"/cameraCalibration_"+str(index)+".json"
+        BASE_DIR = os.path.dirname(os.path.abspath(sys.argv[0]))
+        self.calibrationFile=BASE_DIR+"/data/cameraCalibration_"+str(index)+".json"
+
+        print(f"Calibration File to load: {self.calibrationFile}")
         self.cameraThread = Cv2CameraThread(
             index, fisheye, self.calibrationFile, autoExposure, exposure, upsideDown
         )
@@ -830,10 +840,16 @@ class Cv2Camera(Camera):
     @property
     def baseline(self):
         return self.calibration["baseline"]
-
+    @property
+    def flip(self):
+        return self.cameraThread.flip
     @property
     def undistort(self):
         return self.cameraThread.undistort
+    @flip.setter
+    def flip(self, value):
+        self.cameraThread.flip = value
+        return
 
     @undistort.setter
     def undistort(self, value):
