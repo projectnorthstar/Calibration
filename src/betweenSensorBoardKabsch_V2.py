@@ -1610,14 +1610,14 @@ if __name__ == "__main__":
         "-sr",
         "--save_reference",
         help=("Stage 1: save the Board -> Eye reference " "to this JSON file"),
-        default=None,
+        default=False,
     )
 
     parser.add_argument(
         "-rs",
-        "--reference_json",
+        "--use_reference",
         help=("Stage 2: load the Board -> Eye reference " "from this JSON file"),
-        default=None,
+        default=False,
     )
 
     parser.add_argument(
@@ -1626,6 +1626,17 @@ if __name__ == "__main__":
         help="ArUco marker length in metres",
         type=float,
         default=arucoMarkerLength,
+    )
+
+    parser.add_argument(
+        "-sep",
+        "--separation",
+        help=(
+            "Gap between ArUco markers on the board in metres "
+            f"(default: {boardMarkerSeparation})"
+        ),
+        type=float,
+        default=boardMarkerSeparation,
     )
 
     parser.add_argument(
@@ -1654,24 +1665,25 @@ if __name__ == "__main__":
     # --------------------------------------------------------
     # Validate operation
     # --------------------------------------------------------
+    print(args.save_reference)
+    print(args.use_reference)
+    stage1 = args.save_reference
 
-    stage1 = args.save_reference is not None
-
-    stage2 = args.reference_json is not None
+    stage2 = args.use_reference
 
     if stage1 and stage2:
 
         raise RuntimeError(
-            "Use either -sr " "or --rs, not both."
+            "Use either -sr True" "or --rs True, not both."
         )
 
     if not stage1 and not stage2:
 
         raise RuntimeError(
             "You must specify either:\n"
-            "  -sr\n"
+            "  -sr True\n"
             "or:\n"
-            "  -rs"
+            "  -rs True"
         )
 
     if stage1:
@@ -1710,7 +1722,7 @@ if __name__ == "__main__":
             boardRows,
         ),
         args.length,
-        boardMarkerSeparation,
+        args.separation,
         arucoDict,
     )
 

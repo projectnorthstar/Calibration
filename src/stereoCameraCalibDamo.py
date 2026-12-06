@@ -12,7 +12,7 @@ import cv2
 NUM_IMAGES_REQUIRED = 20        # target shown in the UI
 MIN_IMAGES_REQUIRED = 12        # minimum before calibration is allowed
 
-CHECKERBOARD_DIMENSION = 0.036  # metres (square size) - set to YOUR board
+CHECKERBOARD_DIMENSION = 0.027  # metres (square size) - set to YOUR board
 CHECKERBOARD_WIDTH = 9          # inner corners
 CHECKERBOARD_HEIGHT = 6         # inner corners
 
@@ -29,12 +29,17 @@ EXPOSURE = None
 # Physical camera mounting orientation - if you have issues plug in the
 # upper one first, then the second one.
 #
+# Per-camera flags (index = camera index). Both are independent:
+#   UPSIDE_DOWN[i] - rotate each eye image 180 degrees in place.
+#   SWAP_EYES[i]   - swap which half of the side-by-side frame is left/right.
+# A camera physically mounted upside down usually needs BOTH, since turning
+# the device over also swaps which imager is on the left.
+# Missing entries default to False. Can be overridden on the command line.
+#
 # Camera 0 = upper camera, mounted upside down.
 # Camera 1 = lower camera, mounted normally.
-# NOTE: the rotation is applied to the WHOLE side-by-side frame before it is
-# split. For a 180 degree mounting this is correct: it both rotates each
-# image and swaps which half is the physical left/right imager.
-CAMERA_ROTATIONS = [180, 0]
+UPSIDE_DOWN = [True, False]
+SWAP_EYES = [False, True]
 
 CAPTURE_COOLDOWN = 0.75         # seconds between snapshots per camera
 MIN_POSE_CHANGE_PX = 15.0       # a new snapshot must differ from earlier ones
@@ -71,20 +76,33 @@ OBJ_POINTS = make_object_points()
 # ============================================================
 
 
+def camera_flag(flags, camera_index):
+    return bool(flags[camera_index]) if camera_index < len(flags) else False
+
+
+def orientation_label(camera_index):
+    flags = []
+    if camera_flag(UPSIDE_DOWN, camera_index):
+        flags.append("UPSIDE-DOWN")
+    if camera_flag(SWAP_EYES, camera_index):
+        flags.append("SWAPPED")
+    return " ".join(flags) if flags else "NORMAL"
+
+
 def orient_camera_frame(frame, camera_index):
-    """Rotate a complete camera frame according to its physical mounting."""
-    rotation = CAMERA_ROTATIONS[camera_index] % 360 if camera_index < len(CAMERA_ROTATIONS) else 0
-    if rotation == 180:
-        half = frame.shape[1] // 2
-        left_eye = cv2.rotate(frame[:, half:half * 2], cv2.ROTATE_180)
-        right_eye = cv2.rotate(frame[:, :half], cv2.ROTATE_180)
-        return np.hstack((right_eye, left_eye))
-    if rotation == 0:
-        half = frame.shape[1] // 2
-        left_eye = frame[:, :half]
-        right_eye = frame[:, half:half * 2]
-        return np.hstack((right_eye, left_eye))
-    raise ValueError("Camera rotation must be 0 or 180")
+    """Apply the upside-down / swapped-eye flags to a side-by-side frame."""
+    half = frame.shape[1] // 2
+    left_eye = frame[:, :half]
+    right_eye = frame[:, half:half * 2]
+
+    if camera_flag(UPSIDE_DOWN, camera_index):
+        left_eye = cv2.rotate(left_eye, cv2.ROTATE_180)
+        right_eye = cv2.rotate(right_eye, cv2.ROTATE_180)
+
+    if camera_flag(SWAP_EYES, camera_index):
+        left_eye, right_eye = right_eye, left_eye
+
+    return np.hstack((left_eye, right_eye))
 
 
 def to_gray(img):
@@ -449,7 +467,7 @@ def main(camera_count=1):
 
                     lines = [
                         f"W: {frame.shape[1]}, H: {frame.shape[0]}",
-                        f"CAMERA {i}  ROT={(CAMERA_ROTATIONS[i] if i < len(CAMERA_ROTATIONS) else 0)}deg",
+                        f"CAMERA {i}  {orientation_label(i)}",
                         "CALIBRATED",
                         f"Stereo RMS: {calibrations[i]['rms']:.3f}px",
                         f"Baseline: {baseline_mm:.1f} mm",
@@ -481,7 +499,7 @@ def main(camera_count=1):
 
                     lines = [
                         f"W: {frame.shape[1]}, H: {frame.shape[0]}",
-                        f"CAMERA {i}  ROT={(CAMERA_ROTATIONS[i] if i < len(CAMERA_ROTATIONS) else 0)}deg",
+                        f"CAMERA {i}  {orientation_label(i)}",
                         f"Snapshots: {len(all_left[i])}/{NUM_IMAGES_REQUIRED}",
                         f"Left: {'OK' if detection['left_found'] else 'NO BOARD'}",
                         f"Right: {right_status}",
@@ -609,5 +627,79 @@ def main(camera_count=1):
         cv2.destroyAllWindows()
 
 
+def positive_float(value):
+    f = float(value)
+    if f <= 0:
+        raise argparse.ArgumentTypeError(f"must be > 0, got {value}")
+    return f
+
+
+def flagged_indices(flags):
+    return " ".join(str(i) for i, v in enumerate(flags) if v) or "none"
+
+
+def parse_args():
+    epilog = (
+        "configured values:\n"
+        f"  checkerboard        {CHECKERBOARD_WIDTH}x{CHECKERBOARD_HEIGHT} inner corners, "
+        f"{CHECKERBOARD_DIMENSION} m squares\n"
+        f"  capture             {CAPTURE_WIDTH}x{CAPTURE_HEIGHT} @ {CAPTURE_FPS} fps\n"
+        f"  snapshots           target {NUM_IMAGES_REQUIRED}, minimum {MIN_IMAGES_REQUIRED}\n"
+        f"  capture cooldown    {CAPTURE_COOLDOWN} s\n"
+        f"  min pose change     {MIN_POSE_CHANGE_PX} px\n"
+        f"  upside-down cams    {flagged_indices(UPSIDE_DOWN)}\n"
+        f"  swapped-eye cams    {flagged_indices(SWAP_EYES)}\n"
+        f"  output files        {CALIBRATION_FILE}, "
+        f"{JSON_FILE_TEMPLATE.format('<N>')}\n"
+        "\n"
+        "keys (in the preview window):\n"
+        "  SPACE   capture a snapshot (board must be seen by both eyes)\n"
+        "  C       calibrate (needs at least "
+        f"{MIN_IMAGES_REQUIRED} snapshots)\n"
+        "  R       reset all snapshots and calibrations\n"
+        "  ESC     quit\n"
+        "\n"
+        "example:\n"
+        "  python stereoCameraCalibDamo.py --cameras 2 --square_size 0.025"
+    )
+
+    parser = argparse.ArgumentParser(
+        description="Stereo camera calibration",
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--cameras", type=int, default=1,
+        help="number of stereo devices to open (default: 1)",
+    )
+    parser.add_argument(
+        "--square_size", "--square-size", dest="square_size",
+        type=positive_float, default=CHECKERBOARD_DIMENSION, metavar="METRES",
+        help="checkerboard square size in metres "
+             f"(default: {CHECKERBOARD_DIMENSION})",
+    )
+    parser.add_argument(
+        "--upside-down", type=int, nargs="*", metavar="INDEX", default=None,
+        help="camera indices mounted upside down (overrides UPSIDE_DOWN, "
+             f"currently: {flagged_indices(UPSIDE_DOWN)}; "
+             "pass with no indices to clear)",
+    )
+    parser.add_argument(
+        "--swap-eyes", type=int, nargs="*", metavar="INDEX", default=None,
+        help="camera indices whose left/right eyes are swapped (overrides "
+             f"SWAP_EYES, currently: {flagged_indices(SWAP_EYES)}; "
+             "pass with no indices to clear)",
+    )
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    main()
+    args = parse_args()
+    CHECKERBOARD_DIMENSION = args.square_size
+    OBJ_POINTS = make_object_points()
+    print(f"Checkerboard square size: {CHECKERBOARD_DIMENSION} m")
+    if args.upside_down is not None:
+        UPSIDE_DOWN = [i in args.upside_down for i in range(args.cameras)]
+    if args.swap_eyes is not None:
+        SWAP_EYES = [i in args.swap_eyes for i in range(args.cameras)]
+    main(args.cameras)
