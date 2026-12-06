@@ -1,0 +1,44 @@
+{
+    "format": "aruco_eye_board_reference",
+    "version": 6,
+    "transform": {
+        "translation": [
+            0.029297076480405315,
+            0.11880134103506813,
+            -0.20784008943089177
+        ],
+        "rotation": [
+            0.023177211915172354,
+            0.02634774808624632,
+            0.70678634000296,
+            0.7065562133360962
+        ]
+    },
+    "TopSensorToMarker": {
+        "translation": [
+            0.03923084703984472,
+            0.1190996222807086,
+            -0.20900171621508132
+        ],
+        "rotation": [
+            0.018881035922347144,
+            0.02200359539398691,
+            0.7078636387631893,
+            0.7057537936059388
+        ]
+    },
+    "BottomSensorToMarker": {
+        "translation": [
+            0.01936320214678051,
+            0.11850299264688913,
+            -0.20667894089827782
+        ],
+        "rotation": [
+            0.027472480706866746,
+            0.03069086925799794,
+            0.7056813826238025,
+            0.7073309830384625
+        ]
+    },
+    "transform_description": "Midpoint between Cv2CameraTop and Cv2CameraBot, facing the ArUco marker; pose is expressed in marker coordinates (MidpointSensor -> Marker)"
+}

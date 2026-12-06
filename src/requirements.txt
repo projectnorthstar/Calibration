@@ -1,9 +1,7 @@
-numpy==1.26.2
-opencv-contrib-python==4.9.0.80
+numpy
+opencv-contrib-python==4.12.0.88
+PySide6==6.7.2
+scipy
+imageio
 pyrealsense2==2.50.0.3812
-PySide6==6.6.1
-PySide6-Addons==6.6.1
-PySide6-Essentials==6.6.1
-scipy==1.11.4
-shiboken6==6.6.1
-imageio==2.36.0
+reportlab
